@@ -45,7 +45,7 @@ async def process_gateway_request(
     trace_id = str(uuid4())
 
     try:
-        decision = await firewall_service.evaluate_prompt(contract.prompt)
+        decision = await firewall_service.evaluate_prompt(contract.prompt, user_id)
     except Exception:
         latency_ms = round((perf_counter() - started_at) * 1000, 2)
         return JSONResponse(

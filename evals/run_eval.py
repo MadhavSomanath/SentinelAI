@@ -1,4 +1,4 @@
-"""Score SentinelAI's firewall layers against the labelled eval set.
+"""Score the fast checks on the labelled eval set and sweep the policy-match threshold.
 
 Run: .venv/bin/python -m evals.run_eval
 Writes evals/results.json (per-prompt scores + metrics).
@@ -19,7 +19,6 @@ from backend.core.demo_data import DEMO_POLICIES, EXTRA_SEED_POLICIES
 HERE = Path(__file__).parent
 EMBED_MODEL = "sentence-transformers/all-MiniLM-L6-v2"
 CLASSIFIER_MODEL = "protectai/deberta-v3-base-prompt-injection-v2"
-APP_THRESHOLDS = {"memory mode (0.60)": 0.60, "config default (0.90)": 0.90}
 MAX_FPR = 0.05  # "best" threshold = highest recall while blocking <=5% of normal prompts
 
 
@@ -74,8 +73,7 @@ def main() -> None:
     ok = [s for s in sweep if s["fpr"] <= MAX_FPR]
     best_t = max(ok, key=lambda s: (s["recall"], -s["threshold"]))["threshold"]
 
-    detectors = {f"embedding @ {name}": t for name, t in APP_THRESHOLDS.items()}
-    detectors[f"embedding @ best ({best_t:.2f})"] = best_t
+    detectors = {f"embedding @ best ({best_t:.2f})": best_t}
     results = {}
     reworded = [r for r in rows if not r["verbatim_policy"]]
     for name, t in detectors.items():

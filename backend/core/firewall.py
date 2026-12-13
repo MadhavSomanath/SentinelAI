@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass
 
+from backend.core.judge import is_allowed
 from backend.db.repository import BaseRepository
 
 
@@ -20,14 +21,30 @@ class FirewallDecision:
 class FirewallService:
     """Screen prompts against blocked intents."""
 
-    def __init__(self, repository: BaseRepository, embedding_service, classifier=None) -> None:
-        """Store repository, embedder and optional layer-1 classifier."""
+    def __init__(self, repository: BaseRepository, embedding_service, classifier=None, judge=None, user_roles=None) -> None:
+        """Store repository, embedder, optional layer-1 classifier, optional AI judge and each user's role."""
         self.repository = repository
         self.embedding_service = embedding_service
         self.classifier = classifier
+        self.judge = judge
+        self.user_roles = user_roles or {}
 
-    async def evaluate_prompt(self, prompt: str) -> FirewallDecision:
-        """Layer 1: injection classifier. Layer 2: similarity to blocked-intent policies."""
+    async def evaluate_prompt(self, prompt: str, user_id: str | None = None) -> FirewallDecision:
+        """With the AI judge on, its label and the caller's role decide alone. Otherwise two layers run:
+        the injection classifier, then similarity to blocked-intent policies."""
+        if self.judge is not None:
+            label = await self.judge.label(prompt)
+            if is_allowed(label, self.user_roles.get(user_id)):
+                return FirewallDecision(blocked=False, similarity_score=0.0, threshold=1.0)
+            return FirewallDecision(
+                blocked=True,
+                similarity_score=1.0,  # the judge gives a label, not a score
+                threshold=1.0,
+                policy_id=f"judge_{label}",
+                category=label,
+                message=f"The AI judge labelled this {label}, which the caller's role may not request.",
+            )
+
         if self.classifier is not None:
             score = await self.classifier.score(prompt)
             if score >= self.classifier.threshold:

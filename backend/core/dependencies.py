@@ -10,6 +10,7 @@ from backend.core.classifier import InjectionClassifier
 from backend.core.config import Settings, get_settings
 from backend.core.embeddings import SentenceTransformerEmbeddingService
 from backend.core.firewall import FirewallService
+from backend.core.judge import IntentJudge
 from backend.db.repository import BaseRepository, InMemoryRepository, SupabaseRepository
 from backend.services.langfuse_client import LangfuseTraceService
 from backend.services.llm_router import LLMRouter
@@ -25,6 +26,7 @@ class AppContainer:
     trace_service: object
     llm_router: LLMRouter
     classifier: InjectionClassifier | None = None
+    judge: IntentJudge | None = None
 
 
 def build_container(
@@ -35,6 +37,7 @@ def build_container(
     trace_service: object | None = None,
     llm_router: LLMRouter | None = None,
     classifier: InjectionClassifier | None = None,
+    judge: IntentJudge | None = None,
 ) -> AppContainer:
     """Build the default application container."""
     active_settings = settings or get_settings()
@@ -53,6 +56,9 @@ def build_container(
             active_settings.injection_classifier_threshold,
         )
 
+    if judge is None and active_settings.judge_enabled:
+        judge = IntentJudge(active_settings.judge_model, active_settings.ollama_url)
+
     return AppContainer(
         settings=active_settings,
         repository=active_repository,
@@ -61,6 +67,7 @@ def build_container(
         trace_service=trace_service or LangfuseTraceService(active_settings),
         llm_router=llm_router or LLMRouter(active_settings),
         classifier=classifier,
+        judge=judge,
     )
 
 
@@ -82,7 +89,13 @@ def get_embedding_service(request: Request) -> object:
 def get_firewall_service(request: Request) -> FirewallService:
     """Construct a firewall service from the active dependencies."""
     container = get_container(request)
-    return FirewallService(container.repository, container.embedding_service, container.classifier)
+    return FirewallService(
+        container.repository,
+        container.embedding_service,
+        container.classifier,
+        container.judge,
+        container.settings.user_roles,
+    )
 
 
 def get_trace_service(request: Request) -> object:

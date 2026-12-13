@@ -24,11 +24,15 @@ class Settings(BaseSettings):
     enable_langfuse: bool = True
     api_base_url: str = "http://localhost:8000"
     streamlit_server_port: int = 8501
-    firewall_threshold: float = 0.55  # best recall at <=5% false positives in evals/ run 1
+    firewall_threshold: float = 0.55  # best recall at <=5% false positives, see evals/run_eval.py
     embedding_model_name: str = "sentence-transformers/all-MiniLM-L6-v2"
     injection_classifier_enabled: bool = True
     injection_classifier_model: str = "protectai/deberta-v3-base-prompt-injection-v2"
     injection_classifier_threshold: float = 0.5
+    # When on, the judge and the caller's role replace the two layers above. Needs Ollama.
+    judge_enabled: bool = False
+    judge_model: str = "qwen3.5:4b"
+    ollama_url: str = "http://localhost:11434"
     repository_mode: Literal["supabase", "memory"] = "memory"
 
     supabase_url: str | None = None
@@ -43,6 +47,8 @@ class Settings(BaseSettings):
 
     # API_KEYS='{"<key>": "<user_id>"}'. The caller's identity comes from its key, never the request body.
     api_keys: dict[str, str] = Field(default_factory=dict, repr=False)
+    # USER_ROLES='{"<user_id>": "hr"}'. Roles are in backend/core/judge.py; a user without one gets no private data.
+    user_roles: dict[str, str] = Field(default_factory=dict)
     admin_api_key: SecretStr | None = None
 
     @model_validator(mode="after")
